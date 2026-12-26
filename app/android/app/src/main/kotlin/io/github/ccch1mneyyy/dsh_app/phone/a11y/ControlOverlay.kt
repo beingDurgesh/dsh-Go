@@ -171,6 +171,9 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
     private val fold = FoldClock()
     private var ball: OverlayBall? = null
 
+    /** Main thread: visual captures in flight; automatic form changes wait so windows stay put. */
+    private var autoFoldHolds = 0
+
     /** The beam round the screen's edge, on exactly while the control shows for a live task (§12). */
     private val beam = EdgeBeam(service, wm)
 
@@ -403,6 +406,27 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
 
     /** Paired hides for full-display screenshots; captures may overlap. */
     fun hideForCapture(hide: Boolean) { captureHiddenResult(hide, false) }
+
+    /**
+     * Holds automatic form changes across one visual capture. The driver takes it before it
+     * samples the window transition counter and releases it after the screenshot candidate check:
+     * an auto-fold inside that window adds/moves overlay windows, which the consistency check
+     * rightly reports as a window change. The hold is taken on main so a due timer runs before it,
+     * and [endAutoFoldHold] reschedules the deferred count.
+     */
+    internal fun beginAutoFoldHold() {
+        onMain(500) {
+            autoFoldHolds++
+            main.removeCallbacks(foldTick)
+        }
+    }
+
+    internal fun endAutoFoldHold() {
+        main.post {
+            if (autoFoldHolds > 0) autoFoldHolds--
+            if (autoFoldHolds == 0) scheduleFold()
+        }
+    }
 
     /** Null means the UI hide did not finish normally. An empty set is a normal result.
      * The IDs describe only this operation's invisible attached controls, not compositor pixels.
@@ -1584,14 +1608,15 @@ internal class ControlOverlay(private val service: AccessibilityService) : UserG
         syncPreview()
         main.removeCallbacks(foldTick)
         // Nothing folds or fades under a dragging finger; the drag's end counts again.
-        if (debugFreeze || dragAt != null) return
+        // A visual capture holds autos; releasing it calls this again.
+        if (debugFreeze || dragAt != null || autoFoldHolds > 0) return
         val at = fold.nextAt ?: return
         main.postAtTime(foldTick, at)
     }
 
     private fun onFoldTick() {
         if (debugFreeze || dragAt != null) return
-        when (fold.tick(now())) {
+        when (fold.tick(now(), paused = autoFoldHolds > 0)) {
             FoldClock.Tick.FOLD -> foldPill(animationsOn())
             FoldClock.Tick.COLLAPSE -> pill?.collapse(animationsOn()) { avoidObstacles() }
             FoldClock.Tick.DIM -> applyIdle(animated = true)

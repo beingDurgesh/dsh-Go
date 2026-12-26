@@ -318,9 +318,13 @@ internal class MainScreenDriver(private val service: PhoneA11yService, private v
         val start = SystemClock.uptimeMillis()
         val generation = abortGen
         availability().let { if (!it.ok) return blank(it.reason!!) }
-        val cap = capture()
-        try { observeCaptured(cap, detail, image, automaticImage, start, generation) }
-        finally { cap.recycle() }
+        // An auto-fold during the sample would add/move overlay windows and read as a window change.
+        overlay.beginAutoFoldHold()
+        try {
+            val cap = capture()
+            try { observeCaptured(cap, detail, image, automaticImage, start, generation) }
+            finally { cap.recycle() }
+        } finally { overlay.endAutoFoldHold() }
     }
 
     /** Renders the final retained capture through the same OCR/privacy path as an ordinary read. */

@@ -228,6 +228,34 @@ class FoldClockTest {
         assertTrue(c.folded)
     }
 
+    @Test fun aPausedTickDefersEveryAutomaticChange() {
+        run {
+            val c = open(auto = true)
+            assertEquals(Tick.NONE, c.tick(fold, paused = true))
+            assertEquals(Form.CAPSULE, c.form)
+            assertEquals(fold, c.nextAt)
+            assertEquals(Tick.FOLD, c.tick(fold, paused = false))
+            assertTrue(c.folded)
+        }
+        run {
+            val c = open(auto = true)
+            c.expand(0)
+            assertEquals(Tick.NONE, c.tick(card, paused = true))
+            assertEquals(Form.CARD, c.form)
+            assertEquals(card, c.nextAt)
+            assertEquals(Tick.COLLAPSE, c.tick(card, paused = false))
+            assertEquals(Form.CAPSULE, c.form)
+        }
+        run {
+            val c = open()
+            assertEquals(Tick.NONE, c.tick(dim, paused = true))
+            assertFalse(c.dimmed)
+            assertEquals(dim, c.nextAt)
+            assertEquals(Tick.DIM, c.tick(dim, paused = false))
+            assertTrue(c.dimmed)
+        }
+    }
+
     @Test fun switchingAutoFoldAppliesAtOnce() {
         val c = open()
         assertEquals(dim, c.nextAt)

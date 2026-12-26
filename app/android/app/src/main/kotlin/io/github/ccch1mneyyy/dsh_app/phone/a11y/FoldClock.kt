@@ -162,9 +162,12 @@ class FoldClock(val dimMs: Long = DIM_MS, val foldMs: Long = FOLD_MS, val cardMs
         arm(now)
     }
 
-    /** The timer went off: what changes now. */
-    fun tick(now: Long): Tick {
-        if (!running || held) return Tick.NONE
+    /**
+     * The timer went off: what changes now. While [paused] (a visual capture holds automatic
+     * form changes) nothing changes and the due counts stay, so the next unpaused tick applies them.
+     */
+    fun tick(now: Long, paused: Boolean = false): Tick {
+        if (!running || held || paused) return Tick.NONE
         collapseAt?.let { at ->
             if (now >= at && form == Form.CARD) {
                 form = Form.CAPSULE
